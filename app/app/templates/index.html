@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Apex フレンド通知</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main class="card">
+    <h1>🎮 Apex フレンド通知</h1>
+    <p>Steam のフレンドが <strong>Apex Legends</strong> を起動したら Discord に通知します。</p>
+    <ol class="steps">
+      <li>下のボタンで Steam ログイン（ID入力は不要）</li>
+      <li>Discord の Webhook URL を貼り付け</li>
+      <li>通知したいフレンドを選ぶ。以上！</li>
+    </ol>
+    <a class="btn-steam" href="/auth/steam/login">
+      Steam でログイン
+    </a>
+    {% if request.query_params.get('error') %}
+    <p class="error">ログインに失敗しました。もう一度お試しください。</p>
+    {% endif %}
+    <p class="note">Steam ID やパスワードは当サービスに保存されません（OpenID 認証）。</p>
+  </main>
+</body>
+</html>

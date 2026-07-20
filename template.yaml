@@ -1,0 +1,148 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Apex Friend Notifier — serverless build. A web Lambda (FastAPI via Mangum,
+  exposed through a Function URL) plus a poller Lambda triggered on a schedule
+  by EventBridge Scheduler. State lives in two provisioned DynamoDB tables whose
+  combined capacity (25 RCU / 25 WCU) fits inside the always-free tier.
+
+Parameters:
+  SteamApiKey:
+    Type: String
+    NoEcho: true
+    Description: Steam Web API key (https://steamcommunity.com/dev/apikey)
+  SessionSecret:
+    Type: String
+    NoEcho: true
+    Description: Secret used to sign session cookies (openssl rand -hex 32)
+  PublicBaseUrl:
+    Type: String
+    Default: ""
+    Description: >
+      Optional. Leave empty to derive the base URL from the request Host (the
+      Function URL). Set only if fronting the function with a custom domain.
+  PollSchedule:
+    Type: String
+    Default: "rate(5 minutes)"
+    Description: EventBridge Scheduler expression for the poller cadence
+  TargetAppId:
+    Type: String
+    Default: "1172470"
+    Description: Steam AppID to watch (Apex Legends = 1172470)
+  TargetGameName:
+    Type: String
+    Default: "Apex Legends"
+
+Globals:
+  Function:
+    Runtime: python3.12
+    MemorySize: 256
+    Timeout: 30
+    Environment:
+      Variables:
+        STEAM_API_KEY: !Ref SteamApiKey
+        SESSION_SECRET: !Ref SessionSecret
+        PUBLIC_BASE_URL: !Ref PublicBaseUrl
+        TARGET_APP_ID: !Ref TargetAppId
+        TARGET_GAME_NAME: !Ref TargetGameName
+        USERS_TABLE: !Ref UsersTable
+        FRIENDS_TABLE: !Ref FriendsTable
+
+Resources:
+  # Provisioned (not on-demand): the always-free tier covers 25 RCU + 25 WCU of
+  # PROVISIONED capacity account-wide, but grants no free reads/writes to
+  # on-demand tables. Capacity is split across the two tables to total 25/25.
+  UsersTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PROVISIONED
+      ProvisionedThroughput:
+        ReadCapacityUnits: 5
+        WriteCapacityUnits: 5
+      AttributeDefinitions:
+        - AttributeName: steam_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: steam_id
+          KeyType: HASH
+
+  # Scan target for every poll plus friend-sync writes, so it gets the larger
+  # share (20/20). A ~minute-cadence Scan of hundreds of items stays within the
+  # 20 RCU steady rate plus burst; grows past that → add the enabled GSI + Query.
+  FriendsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PROVISIONED
+      ProvisionedThroughput:
+        ReadCapacityUnits: 20
+        WriteCapacityUnits: 20
+      AttributeDefinitions:
+        - AttributeName: user_steam_id
+          AttributeType: S
+        - AttributeName: friend_steam_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: user_steam_id
+          KeyType: HASH
+        - AttributeName: friend_steam_id
+          KeyType: RANGE
+
+  # Log groups are created explicitly (rather than auto-created by Lambda with no
+  # expiry) so retention is bounded — keeps CloudWatch Logs within the free tier
+  # for a $0 running cost. Fixed function names let the log group names match.
+  WebLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${AWS::StackName}-web"
+      RetentionInDays: 14
+
+  PollerLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${AWS::StackName}-poller"
+      RetentionInDays: 14
+
+  WebFunction:
+    Type: AWS::Serverless::Function
+    # Create the log group first so Lambda reuses it instead of racing to make one.
+    DependsOn: WebLogGroup
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-web"
+      CodeUri: app/
+      Handler: app.handlers.web.handler
+      FunctionUrlConfig:
+        AuthType: NONE
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref UsersTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref FriendsTable
+
+  PollerFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: PollerLogGroup
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-poller"
+      CodeUri: app/
+      Handler: app.handlers.poller.handler
+      # A single pass is short; one poll at a time avoids duplicate notifications.
+      ReservedConcurrentExecutions: 1
+      Events:
+        Tick:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: !Ref PollSchedule
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref UsersTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref FriendsTable
+
+Outputs:
+  WebFunctionUrl:
+    Description: Public URL — open in a browser and register as your Steam domain
+    Value: !GetAtt WebFunctionUrl.FunctionUrl
+  UsersTableName:
+    Value: !Ref UsersTable
+  FriendsTableName:
+    Value: !Ref FriendsTable

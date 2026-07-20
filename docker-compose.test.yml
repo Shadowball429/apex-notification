@@ -1,0 +1,41 @@
+# Test stack: mock Steam API + mock Discord receiver + pytest runner.
+# DynamoDB is mocked in-process by moto, so no database container is needed.
+# Usage:  docker compose -f docker-compose.test.yml up --build --abort-on-container-exit --exit-code-from tests
+services:
+  mock-steam:
+    build: ./mocks
+    environment:
+      SERVICE: steam
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/healthz')"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  mock-discord:
+    build: ./mocks
+    environment:
+      SERVICE: discord
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/healthz')"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  tests:
+    build:
+      context: ./app
+      dockerfile: Dockerfile.test
+    depends_on:
+      mock-steam:
+        condition: service_healthy
+      mock-discord:
+        condition: service_healthy
+    environment:
+      STEAM_API_KEY: "test-key"
+      STEAM_API_BASE: "http://mock-steam:8000"
+      MOCK_STEAM_URL: "http://mock-steam:8000"
+      MOCK_DISCORD_URL: "http://mock-discord:8000"
+      TARGET_APP_ID: "1172470"
+      TARGET_GAME_NAME: "Apex Legends"
+    command: ["pytest", "-v"]

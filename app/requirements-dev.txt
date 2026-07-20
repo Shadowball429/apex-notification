@@ -1,0 +1,6 @@
+# Local development + test dependencies (NOT packaged into Lambda).
+-r requirements.txt
+uvicorn[standard]==0.34.0
+pytest==8.3.4
+pytest-asyncio==0.25.2
+moto[dynamodb]==5.0.28

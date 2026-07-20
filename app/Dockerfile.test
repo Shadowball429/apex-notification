@@ -1,0 +1,13 @@
+# Test runner image: runtime deps + pytest + moto (in-process DynamoDB mock).
+FROM python:3.12-slim
+
+WORKDIR /srv
+
+COPY requirements.txt requirements-dev.txt ./
+RUN pip install --no-cache-dir -r requirements-dev.txt
+
+COPY app ./app
+COPY tests ./tests
+COPY pytest.ini ./pytest.ini
+
+CMD ["pytest", "-v"]

@@ -1,0 +1,45 @@
+# ==== 秘密情報・実データ（絶対にコミットしない） ====
+# 本物の STEAM_API_KEY / SESSION_SECRET を含む
+.env
+.env.*
+!.env.example
+
+# SQLite DB（ユーザーの Discord Webhook URL / Steam ID を含む）
+data/
+*.db
+*.sqlite
+*.sqlite3
+
+# 証明書・秘密鍵
+*.pem
+*.key
+*.crt
+
+# ==== Python ====
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+env/
+
+# ==== AWS SAM ====
+.aws-sam/
+
+# ==== テスト・キャッシュ ====
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# ==== OS / エディタ ====
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp

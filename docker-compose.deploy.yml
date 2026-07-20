@@ -1,0 +1,42 @@
+# Build & deploy to AWS without installing the SAM CLI locally.
+#
+#   # one-time: build the SAM container image
+#   docker compose -f docker-compose.deploy.yml build
+#
+#   # deploy — creates any missing resources (Lambda×2 / DynamoDB×2 / Scheduler /
+#   # Function URL / IAM / LogGroups), then updates only what changed. Fully
+#   # non-interactive: all parameters come from .env, no prompts, no samconfig.toml.
+#   docker compose -f docker-compose.deploy.yml run --rm deploy
+#
+#   # escape hatch — run raw sam subcommands (e.g. logs / validate / remote invoke)
+#   docker compose -f docker-compose.deploy.yml run --rm sam deploy --guided
+#
+# AWS credentials are read from the .env file (copy .env.example -> .env and fill
+# in AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY / AWS_REGION). No ~/.aws mount or
+# AWS_PROFILE is needed — everything comes from env vars.
+x-sam-common: &sam-common
+  build:
+    context: .
+    dockerfile: deploy/Dockerfile
+  working_dir: /work
+  # AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY / AWS_SESSION_TOKEN / AWS_REGION
+  # STEAM_API_KEY / SESSION_SECRET / STACK_NAME etc. are injected from .env.
+  env_file:
+    - .env
+  volumes:
+    - .:/work                       # repo (template.yaml, app/, deploy/)
+  environment:
+    # Fall back to the Tokyo region if .env leaves AWS_REGION empty.
+    AWS_REGION: ${AWS_REGION:-ap-northeast-1}
+    # Non-interactive SAM needs a HOME for its config; /root is fine here.
+    SAM_CLI_TELEMETRY: "0"
+
+services:
+  # One-command, non-interactive build + deploy (auto-creates missing resources).
+  deploy:
+    <<: *sam-common
+    entrypoint: ["sh", "deploy/deploy.sh"]
+
+  # Raw `sam` CLI for ad-hoc subcommands (build / logs / validate / remote invoke).
+  sam:
+    <<: *sam-common

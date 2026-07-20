@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ダッシュボード | Apex フレンド通知</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main class="card wide">
+    <header class="topbar">
+      <div>
+        {% if user.avatar_url %}<img class="avatar" src="{{ user.avatar_url }}" alt="">{% endif %}
+        <span>ようこそ、<strong>{{ user.persona_name or user.steam_id }}</strong> さん</span>
+      </div>
+      <a class="link" href="/logout">ログアウト</a>
+    </header>
+
+    <section>
+      <h2>1. Discord Webhook</h2>
+      <p class="note">通知を受け取る Discord チャンネルの「連携サービス → ウェブフック」で作成した URL を貼り付けてください。</p>
+      {% if request.query_params.get('error') == 'invalid_webhook' %}
+      <p class="error">⚠️ Discord の Webhook URL（https://discord.com/api/webhooks/...）を入力してください。</p>
+      {% endif %}
+      <form method="post" action="/settings/webhook" class="row">
+        <input type="url" name="webhook_url" placeholder="https://discord.com/api/webhooks/..."
+               value="{{ user.discord_webhook_url }}" required>
+        <button type="submit">保存</button>
+      </form>
+      {% if has_webhook %}<p class="ok">✅ Webhook 設定済み</p>{% else %}<p class="warn">⚠️ 未設定（通知は送られません）</p>{% endif %}
+    </section>
+
+    <section>
+      <div class="section-head">
+        <h2>2. 監視するフレンド（{{ game_name }}）</h2>
+        <form method="post" action="/friends/sync"><button type="submit">フレンド一覧を取得/更新</button></form>
+      </div>
+      {% if friends %}
+      <ul class="friends">
+        {% for f in friends %}
+        <li>
+          {% if f.avatar %}<img class="avatar" src="{{ f.avatar }}" alt="">{% endif %}
+          <span class="fname">{{ f.persona }}</span>
+          {% if f.in_target %}<span class="badge">プレイ中</span>{% endif %}
+          <form method="post" action="/friends/toggle" class="toggle">
+            <input type="hidden" name="friend_steam_id" value="{{ f.steam_id }}">
+            <input type="checkbox" name="enabled" onchange="this.form.submit()"
+                   {% if f.enabled %}checked{% endif %}>
+          </form>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="note">フレンドが取得できていません。「フレンド一覧を取得/更新」を押してください。
+        （Steam プロフィールとフレンドリストが「公開」である必要があります）</p>
+      {% endif %}
+    </section>
+  </main>
+</body>
+</html>
